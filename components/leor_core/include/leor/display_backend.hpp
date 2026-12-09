@@ -50,6 +50,10 @@ class DisplayBackend {
     virtual int text_width(const char* text) = 0;
 
     virtual void draw_xbmp(int x, int y, int w, int h, const uint8_t* bitmap) = 0;
+
+    // Raw frame buffer for direct rasterising (u8g2 vertical_top_lsb
+    // layout), or nullptr when the backend has none.
+    virtual uint8_t* buffer() { return nullptr; }
 };
 
 class NullDisplayBackend final : public DisplayBackend {
@@ -124,6 +128,7 @@ class U8g2DisplayBackend final : public DisplayBackend {
     void draw_text(int x, int y, const char* text) override;
     int text_width(const char* text) override;
     void draw_xbmp(int x, int y, int w, int h, const uint8_t* bitmap) override;
+    uint8_t* buffer() override;
 
   private:
     void select_font(const uint8_t* font);

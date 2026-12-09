@@ -290,6 +290,10 @@ void U8g2DisplayBackend::set_font_large() { select_font(u8g2_font_logisoso32_tf)
 void U8g2DisplayBackend::draw_text(int x, int y, const char* text) { u8g2_DrawStr(handle_, x, y, text); }
 int U8g2DisplayBackend::text_width(const char* text) { return static_cast<int>(u8g2_GetStrWidth(handle_, text)); }
 
+uint8_t* U8g2DisplayBackend::buffer() {
+    return handle_ != nullptr ? u8g2_GetBufferPtr(handle_) : nullptr;
+}
+
 void U8g2DisplayBackend::draw_xbmp(int x, int y, int w, int h, const uint8_t* bitmap) {
     u8g2_DrawXBMP(handle_, x, y, w, h, bitmap);
 }

@@ -81,6 +81,16 @@ std::string wifi_mode_str(int value) {
     return value == 1 ? "on" : "off";
 }
 
+const char* const kTransitionNames[] = {"auto", "morph", "slide", "turn", "wipe"};
+constexpr int kTransitionCount = 5;
+
+int transition_from_name(const std::string& name) {
+    for (int i = 0; i < kTransitionCount; ++i) {
+        if (name == kTransitionNames[i]) return i;
+    }
+    return -1;
+}
+
 std::string json_escape(const std::string& in) {
     std::string out;
     out.reserve(in.size() + 4);
@@ -146,7 +156,7 @@ std::string CommandRouter::sync_json(uint32_t now_ms) const {
     const std::string status_safe = json_escape(wifi_.last_status());
     std::snprintf(
         buf, sizeof(buf),
-        "{\"type\":\"sync\",\"settings\":{\"ew\":%d,\"eh\":%d,\"es\":%d,\"er\":%d,\"mw\":%d,\"bi\":%d,\"gs\":%d,\"os\":%d,\"ss\":%d,\"ct\":%u,\"td\":%u,\"wp\":%u,\"pp\":%u,\"nd\":%u,\"tm\":%d,\"bm\":%d,\"wm\":%d,\"st\":%u},"
+        "{\"type\":\"sync\",\"settings\":{\"ew\":%d,\"eh\":%d,\"es\":%d,\"er\":%d,\"mw\":%d,\"bi\":%d,\"gs\":%d,\"os\":%d,\"ss\":%d,\"ct\":%u,\"td\":%u,\"wp\":%u,\"pp\":%u,\"nd\":%u,\"tm\":%d,\"bm\":%d,\"wm\":%d,\"st\":%u,\"tr\":%d,\"dp\":%d,\"ee\":%d},"
         "\"display\":{\"type\":\"%s\",\"addr\":\"0x%02X\"},"
         "\"state\":{\"shuf\":%d,\"mpu\":%d,\"clk\":%d},"
         "\"clock\":{\"on\":%d,\"tz\":%d,\"sec\":%u,\"fmt\":%d},"
@@ -164,6 +174,7 @@ std::string CommandRouter::sync_json(uint32_t now_ms) const {
         buzzer_mode_int(preferences_.getString("buzzer_mode", "off")),
         wifi_mode_int(preferences_.getString("wifi_mode", "off")),
         static_cast<unsigned>(preferences_.getUInt("sleep_timer", 0)),
+        eyes_.transition_style(), static_cast<int>(eyes_.depth_amount() * 100.0f + 0.5f), eyes_.eye_edges(),
         display_config_.controller == DisplayController::kSsd1306 ? "ssd1306" : "sh1106", display_config_.i2c_address,
         shuffle_.enabled() ? 1 : 0, mpu_verbose_ ? 1 : 0, clock_.enabled() ? 1 : 0,
         clock_.enabled() ? 1 : 0, clock_.tz_offset(), static_cast<unsigned>(clock_.seconds_of_day()), clock_.use_24_hour() ? 24 : 12,
@@ -249,6 +260,21 @@ std::string CommandRouter::handle_settings(const std::string& params, uint32_t n
         } else if (key == "wm") {
             if (value == 0 || value == 1) {
                 preferences_.putString("wifi_mode", wifi_mode_str(value).c_str());
+            }
+        } else if (key == "tr") {
+            if (value >= 0 && value < kTransitionCount) {
+                eyes_.set_transition_style(value);
+                preferences_.putUInt("tr", static_cast<uint32_t>(value));
+            }
+        } else if (key == "dp") {
+            if (value >= 0 && value <= 100) {
+                eyes_.set_depth_amount(value / 100.0f);
+                preferences_.putUInt("dep", static_cast<uint32_t>(value));
+            }
+        } else if (key == "ee") {
+            if (value >= 0 && value <= 2) {
+                eyes_.set_eye_edges(value);
+                preferences_.putUInt("ee", static_cast<uint32_t>(value));
             }
         } else if (key == "st") {
             if (value >= 0 && value <= 120) {
@@ -462,6 +488,11 @@ std::string CommandRouter::handle(std::string cmd, uint32_t now_ms, bool is_manu
     if (cmd == "furious") { set_expression(ANGRY, 0, 9); eyes_.setExpression(EXPR_FURIOUS); return "Expression: Furious"; }
     if (cmd == "scared") { set_expression(DEFAULT, 0, 10); eyes_.setExpression(EXPR_SCARED); return "Expression: Scared"; }
     if (cmd == "awe") { set_expression(DEFAULT, 0, 10); eyes_.setExpression(EXPR_AWE); return "Expression: Awe"; }
+    if (cmd == "joy") { set_expression(DEFAULT, 0, 3); eyes_.setExpression(EXPR_JOY); return "Expression: Joy"; }
+    if (cmd == "serene") { set_expression(DEFAULT, 0, 1); eyes_.setExpression(EXPR_SERENE); return "Expression: Serene"; }
+    if (cmd == "squeeze") { set_expression(DEFAULT, 0, 5); eyes_.setExpression(EXPR_SQUEEZE); return "Expression: Squeeze"; }
+    if (cmd == "blank") { set_expression(DEFAULT, 0, 5); eyes_.setExpression(EXPR_BLANK); return "Expression: Blank"; }
+    if (cmd == "sparkle") { set_expression(DEFAULT, 0, 1); eyes_.setExpression(EXPR_SPARKLE); return "Expression: Sparkle"; }
     auto set_mouth = [&](int type, const char* name) {
         eyes_.set_mouth_type(type);
         if (is_manual) shuffle_.reset();
@@ -541,6 +572,38 @@ std::string CommandRouter::handle(std::string cmd, uint32_t now_ms, bool is_manu
     if (starts_with(cmd, "brs=")) { const float value = std::strtof(cmd.substr(4).c_str(), nullptr); eyes_.set_breathing_speed(value); preferences_.putFloat("br_spd", value); return "Breathing speed updated"; }
     if (cmd == "mouth") { eyes_.set_mouth_enabled(false); return "Mouth toggled"; }
     if (cmd == "mpulog") { mpu_verbose_ = !mpu_verbose_; return mpu_verbose_ ? "MPU verbose ON" : "MPU verbose OFF"; }
+
+    // Expression transitions and 3D depth.
+    if (cmd == "tr:") return std::string("tr:") + kTransitionNames[eyes_.transition_style()];
+    if (starts_with(cmd, "tr:")) {
+        const int style = transition_from_name(trim(cmd.substr(3)));
+        if (style < 0) return "tr: usage - auto, morph, slide, turn, wipe";
+        eyes_.set_transition_style(style);
+        preferences_.putUInt("tr", static_cast<uint32_t>(style));
+        return std::string("tr:") + kTransitionNames[style];
+    }
+    if (cmd == "depth:") return "depth:" + itos(static_cast<long>(eyes_.depth_amount() * 100.0f + 0.5f));
+    if (starts_with(cmd, "depth:")) {
+        const int value = std::atoi(cmd.substr(6).c_str());
+        if (value < 0 || value > 100) return "depth: usage - 0-100";
+        eyes_.set_depth_amount(value / 100.0f);
+        preferences_.putUInt("dep", static_cast<uint32_t>(value));
+        return "depth:" + itos(value);
+    }
+    if (cmd == "perf:") {
+        return "perf:render avg=" + itos(static_cast<long>(eyes_.render_avg_us())) +
+               "us max=" + itos(static_cast<long>(eyes_.render_max_us())) + "us";
+    }
+    if (starts_with(cmd, "head:")) {
+        // head:<yaw>,<pitch>,<roll> in degrees; "head:" alone resets.
+        float v[3] = {0.0f, 0.0f, 0.0f};
+        const auto parts = split(cmd.substr(5), ',');
+        for (size_t i = 0; i < parts.size() && i < 3; ++i) {
+            v[i] = std::strtof(trim(parts[i]).c_str(), nullptr);
+        }
+        eyes_.set_head_pose(v[0], v[1], v[2]);
+        return "head:" + itos(static_cast<long>(v[0])) + "," + itos(static_cast<long>(v[1])) + "," + itos(static_cast<long>(v[2]));
+    }
 
     if (starts_with(cmd, "s:") || starts_with(cmd, "set:")) return handle_settings(cmd.substr(cmd[1] == ':' ? 2 : 4), now_ms);
     if (cmd == "gs" || cmd == "gx") return cmd == "gs" ? "gs:1" : "gs:0";

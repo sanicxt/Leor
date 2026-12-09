@@ -26,7 +26,39 @@
         setSettingsGs,
         setSettingsOs,
         setSettingsSs,
+        getSettingsTr,
+        getSettingsDp,
+        setSettingsTr,
+        setSettingsDp,
+        getSettingsEe,
+        setSettingsEe,
     } from "$lib/ble.svelte";
+
+    // Expression transition styles (index = firmware value).
+    const transitionStyles = [
+        { name: "Auto", hint: "Picks a style per expression" },
+        { name: "Morph", hint: "Springy squash & stretch" },
+        { name: "Slide", hint: "New face slides in" },
+        { name: "Turn", hint: "Head turns away and back" },
+        { name: "Wipe", hint: "Quick blink hides the swap" },
+    ];
+
+    async function setTransition(style: number) {
+        setSettingsTr(style);
+        await sendCommand(`s:tr=${style}`);
+    }
+
+    // Eye side edges drawn while the head is turned (index = firmware value).
+    const eyeEdgeModes = ["Off", "Dotted", "Solid"];
+
+    async function setEyeEdges(mode: number) {
+        setSettingsEe(mode);
+        await sendCommand(`s:ee=${mode}`);
+    }
+
+    async function applyDepth() {
+        await sendCommand(`s:dp=${getSettingsDp()}`);
+    }
 
     // Local state for new controls
     let mouthAnimDuration = $state(1000);
@@ -108,6 +140,7 @@
         await sendCommand(`s:bi=${getSettingsBi()}`);
         await sendCommand(`s:lt=${getSettingsLt()},vt=${getSettingsVt()}`);
         await sendCommand(`s:gs=${getSettingsGs()},os=${getSettingsOs()},ss=${getSettingsSs()}`);
+        await sendCommand(`s:tr=${getSettingsTr()},dp=${getSettingsDp()},ee=${getSettingsEe()}`);
     }
 
     async function syncSettings() {
@@ -141,6 +174,9 @@
         setSettingsGs(6);
         setSettingsOs(12);
         setSettingsSs(10);
+        setSettingsTr(0);
+        setSettingsDp(60);
+        setSettingsEe(1);
         mouthAnimDuration = 1000;
         transitionSpeed = 8;
 
@@ -484,5 +520,71 @@
         <p class="text-ink/60 font-bold text-[10px] text-center">
             Higher values = faster animations
         </p>
+    </div>
+
+    <!-- 3D & Transitions Card -->
+    <div class="bento-card bg-bento-peach p-6 space-y-5" style="--slider-thumb: var(--color-bento-peach)">
+        <div class="mb-4 border-b-2 border-bento-border pb-2">
+            <h2 class="font-display text-xl uppercase">3D &amp; Transitions</h2>
+            <p class="text-sm font-bold opacity-80">Head perspective and how expressions switch</p>
+        </div>
+
+        <div class="space-y-2 p-3 bg-paper border-2 border-bento-border shadow-[2px_2px_0px_0px_var(--color-bento-border)] rounded-xl">
+            <div class="flex items-center justify-between">
+                <span class="text-ink/80 text-xs font-bold uppercase tracking-wider">3D Depth</span>
+                <span class="text-ink font-mono font-bold text-xs px-2 py-0.5 bg-paper border-2 border-bento-border rounded-lg shadow-[2px_2px_0px_0px_var(--color-bento-border)]"
+                    >{getSettingsDp()}%</span
+                >
+            </div>
+            <input
+                type="range"
+                min="0"
+                max="100"
+                step="5"
+                value={getSettingsDp()}
+                oninput={(e) => setSettingsDp(parseInt(e.currentTarget.value))}
+                onchange={applyDepth}
+                disabled={!bleState.connected}
+                class="slider"
+            />
+            <p class="text-ink/60 font-bold text-[10px]">0 = flat face, higher = the head turns and tilts with its gaze</p>
+        </div>
+
+        <div class="space-y-2">
+            <span class="text-ink/80 text-xs font-bold uppercase tracking-wider">Eye Edges</span>
+            <div class="grid grid-cols-3 gap-2">
+                {#each eyeEdgeModes as mode, i}
+                    <button
+                        onclick={() => setEyeEdges(i)}
+                        disabled={!bleState.connected}
+                        class="bento-button py-2 text-xs font-bold transition-all disabled:opacity-50 {getSettingsEe() === i
+                            ? 'bg-ink text-paper'
+                            : 'bg-paper text-ink'}"
+                    >
+                        {mode}
+                    </button>
+                {/each}
+            </div>
+            <p class="text-ink/60 font-bold text-[10px]">Side of each eye shown when the head turns</p>
+        </div>
+
+        <div class="space-y-2">
+            <span class="text-ink/80 text-xs font-bold uppercase tracking-wider">Expression Transition</span>
+            <div class="grid grid-cols-5 gap-2">
+                {#each transitionStyles as style, i}
+                    <button
+                        onclick={() => setTransition(i)}
+                        disabled={!bleState.connected}
+                        title={style.hint}
+                        class="bento-button py-2 text-xs font-bold transition-all disabled:opacity-50 {getSettingsTr() === i
+                            ? 'bg-ink text-paper'
+                            : 'bg-paper text-ink'}"
+                    >
+                        {style.name}
+                    </button>
+                {/each}
+            </div>
+            <p class="text-ink/60 font-bold text-[10px]">{transitionStyles[getSettingsTr()]?.hint ?? ""}</p>
+        </div>
     </div>
 </div>

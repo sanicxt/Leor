@@ -489,6 +489,9 @@ esp_err_t Application::start() {
   eyes_->set_breathing(preferences_.getBool("br_en", true),
                        preferences_.getFloat("br_int", 0.08f),
                        preferences_.getFloat("br_spd", 0.3f));
+  eyes_->set_transition_style(static_cast<int>(preferences_.getUInt("tr", 0)));
+  eyes_->set_depth_amount(static_cast<float>(preferences_.getUInt("dep", 60)) / 100.0f);
+  eyes_->set_eye_edges(static_cast<int>(preferences_.getUInt("ee", 1)));
 
   if (conflicts_with_display_i2c(config_.buzzer_pin, config_.display)) {
     ESP_LOGW(kTag, "buzzer pin %d conflicts with I2C, disabling buzzer", config_.buzzer_pin);
@@ -810,13 +813,16 @@ void Application::tick() {
           float gx = std::clamp(-r / 45.0f, -0.6f, 0.6f);
           float gy = std::clamp(-p / 45.0f, -0.6f, 0.6f);
           eyes_->set_gaze_manual(gx, gy);
+          eyes_->set_imu_tilt(p, r);  // leans the head (scaled by depth)
           was_tilted_ = true;
       } else if (was_tilted_) {
           eyes_->set_gaze_manual(0.0f, 0.0f);
+          eyes_->set_imu_tilt(0.0f, 0.0f);
           was_tilted_ = false;
       }
     } else if (was_tilted_) {
       eyes_->set_gaze_manual(0.0f, 0.0f);
+      eyes_->set_imu_tilt(0.0f, 0.0f);
       was_tilted_ = false;
     }
   }

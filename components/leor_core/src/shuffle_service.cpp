@@ -64,7 +64,8 @@ bool ShuffleService::should_emit(uint32_t now_ms, bool reacting, bool training, 
         "sleepy", "curious", "nervous", "knocked",
         "glee", "worried", "focused", "annoyed", "skeptic",
         "frustrated", "unimpressed", "suspicious", "squint",
-        "furious", "scared", "awe"
+        "furious", "scared", "awe",
+        "joy", "serene", "squeeze", "blank", "sparkle"
     };
     const int count = static_cast<int>(sizeof(expressions) / sizeof(expressions[0]));
     int idx = std::rand() % count;

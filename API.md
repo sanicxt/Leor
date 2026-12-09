@@ -21,6 +21,12 @@ This is the active command surface for the ESP-IDF firmware in this repository.
 - `neutral` / `normal` / `reset`
 - `idle`
 - `raised`
+- Eye-shape set: `glee`, `worried`, `focused`, `annoyed`, `skeptic`, `frustrated`,
+  `unimpressed`, `suspicious`, `squint`, `furious`, `scared`, `awe`
+- Eye types: `joy` (closed `^ ^` arcs), `serene` (closed `u u` arcs),
+  `squeeze` (`> <`), `blank` (dot eyes), `sparkle` (big eyes with a glint)
+- `uwu` (cupped eyes, `w` mouth, blush) and `xd` (`> <` eyes, open `D` mouth)
+  turn the eyes themselves into those shapes; `laugh` closes them into `^ ^`
 
 ## Mouth + Actions
 
@@ -45,6 +51,23 @@ This is the active command surface for the ESP-IDF firmware in this repository.
 - `bri=<float>` intensity
 - `brs=<float>` speed
 
+## 3D Face + Transitions
+
+- `depth:` returns the 3D depth; `depth:<0-100>` sets and persists it (NVS `dep`, default 60).
+  0 is the flat face; higher values turn and tilt the head with its gaze, lean it with
+  the IMU, and show dithered side walls on the eyes when the head is turned.
+- `tr:` returns the transition style; `tr:auto|morph|slide|turn|wipe` sets and persists it (NVS `tr`).
+  - `morph`: springy squash & stretch into the new shape
+  - `slide`: the old face slides out as the new one slides in
+  - `turn`: the head turns edge-on and comes back with the new expression
+  - `wipe`: a quick blink hides the swap
+  - `auto`: wipe to/from sleepy, turn between positive and negative moods, slide into
+    side-eye expressions (skeptic, suspicious, unimpressed, annoyed), morph otherwise
+  - Most expressions also get a short wind-up first (duck, rise, glance away or squint).
+- `head:<yaw>,<pitch>,<roll>` adds a manual head offset in degrees (testing); `head:` resets it.
+- `perf:` returns the average and peak render time over the last 5 s.
+- `confused` and `laugh` now play for about 1.2 s / 1.6 s and fade out instead of running forever.
+
 ## Settings Sync (`s:` / `set:`)
 
 - `s:` returns full sync JSON
@@ -55,6 +78,7 @@ Common keys:
 - `ew`, `eh`, `es`, `er`, `mw`
 - `td` touch hold ms
 - `bi`, `gs`, `os`, `ss`
+- `tr` transition style (0 auto, 1 morph, 2 slide, 3 turn, 4 wipe), `dp` 3D depth 0-100, `ee` eye side edges when the head turns (0 off, 1 dotted, 2 solid; NVS `ee`)
 - `wp` wake pin, `pp` power pin
 
 ## Gesture Commands
