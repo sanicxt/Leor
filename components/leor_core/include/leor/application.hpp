@@ -18,7 +18,10 @@
 
 #include "esp_err.h"
 
+#include <deque>
 #include <memory>
+#include <mutex>
+#include <string>
 
 namespace leor {
 
@@ -32,6 +35,7 @@ public:
 private:
   void open_ble_window(uint32_t now_ms, bool start_advertising);
   void enter_sleep(uint32_t now_ms);
+  void run_queued_commands(uint32_t now_ms);
 
   RuntimeConfig config_{};
   Preferences preferences_{};
@@ -46,6 +50,10 @@ private:
   BleService ble_;
   std::unique_ptr<CommandRouter> commands_;
   NotificationOverlay notif_;
+  // BLE writes arrive on the NimBLE host task; they are queued here and run
+  // on the main loop so the face engine is only touched from one task.
+  std::mutex cmd_mutex_;
+  std::deque<std::string> cmd_queue_;
   bool was_clock_enabled_ = false;
   bool was_menu_open_ = false;
   bool ble_window_open_ = false;

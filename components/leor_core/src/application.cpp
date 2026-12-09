@@ -50,6 +50,12 @@ void Application::open_ble_window(uint32_t now_ms, bool start_advertising) {
 }
 
 void Application::enter_sleep(uint32_t now_ms) {
+  if (!power_.can_deep_sleep()) {
+    // Checked before the sleep animation so the face and BLE stay up.
+    ESP_LOGW(kTag, "deep sleep skipped: %s", power_.touch_enabled() ? "no power control pin" : "no touch pin to wake from");
+    sleep_timer_deadline_ms_ = 0;  // don't retry every frame
+    return;
+  }
   if (display_ && eyes_) {
     bool was_shuffle = shuffle_.enabled();
     if (was_shuffle) shuffle_.set_enabled(false);
@@ -561,9 +567,11 @@ esp_err_t Application::start() {
 
   const std::string ble_name = preferences_.getString("ble_name", "Leor");
   ESP_ERROR_CHECK(ble_.start(ble_name, [this](const std::string &cmd) {
-    const uint32_t now_ms =
-        static_cast<uint32_t>(esp_timer_get_time() / 1000ULL);
-    return commands_->handle(cmd, now_ms);
+    constexpr size_t kMaxQueued = 16;
+    std::lock_guard<std::mutex> lock(cmd_mutex_);
+    if (cmd_queue_.size() >= kMaxQueued) cmd_queue_.pop_front();
+    cmd_queue_.push_back(cmd);
+    return std::string();  // the reply is notified from the main loop
   }));
   // Advertise at boot for the BLE window; touch re-opens it later.
   open_ble_window(static_cast<uint32_t>(esp_timer_get_time() / 1000ULL), true);
@@ -573,9 +581,22 @@ esp_err_t Application::start() {
   return ESP_OK;
 }
 
+void Application::run_queued_commands(uint32_t now_ms) {
+  std::deque<std::string> batch;
+  {
+    std::lock_guard<std::mutex> lock(cmd_mutex_);
+    batch.swap(cmd_queue_);
+  }
+  for (const std::string &cmd : batch) {
+    const std::string response = commands_->handle(cmd, now_ms);
+    if (!response.empty()) ble_.notify_status(response);
+  }
+}
+
 void Application::tick() {
   uint32_t now_ms = static_cast<uint32_t>(esp_timer_get_time() / 1000ULL);
   ble_.poll();
+  run_queued_commands(now_ms);
   const bool ota_active = ble_.ota().in_progress() || ble_.ota().reboot_pending() || ble_.ota().error_pending();
 
   if (ble_window_open_) {

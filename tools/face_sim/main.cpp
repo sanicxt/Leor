@@ -4,7 +4,8 @@
 //
 // Writes one 1024-byte u8g2 frame per rendered frame (~30 FPS) to
 // out.bin; render.py turns that into a GIF and a contact sheet.
-// Scenarios: tour, gaze, fx, sleep, gallery, morph:<from>,<to>, bench.
+// Scenarios: tour, gaze, fx, trio, sleep, gallery, pick:<expr>[=<mouth>],...,
+// morph:<from>,<to>, bench.
 // Labelled frames are listed in out.bin.labels ("<frame> <name>").
 
 #include "leor/mochi_eyes_engine.hpp"
@@ -107,7 +108,7 @@ int main(int argc, char** argv) {
     const Step steps[] = {
         {HAPPY, 0, 1, EXPR_HAPPY},      {ANGRY, 0, 5, EXPR_ANGRY},
         {DEFAULT, 0, 4, EXPR_SURPRISED}, {TIRED, 0, 2, EXPR_SAD},
-        {DEFAULT, 0, 2, EXPR_SKEPTIC},   {HAPPY, 0, 1, EXPR_GLEE},
+        {DEFAULT, 0, 2, EXPR_SKEPTIC},   {HAPPY, 0, 7, EXPR_GLEE},
         {DEFAULT, 0, 10, EXPR_SCARED},   {DEFAULT, 0, 9, EXPR_ANNOYED},
         {TIRED, POS_SW, 5, EXPR_SLEEPY}, {DEFAULT, 0, 1, EXPR_NORMAL},
     };
@@ -172,6 +173,21 @@ int main(int argc, char** argv) {
       sim.label(std::string(names[k]) + " look NW");
       sim.eyes.set_position(0);
     }
+  } else if (scenario == "mouths") {
+    // Cry, then the talk / chew / wobble mouth animations.
+    sim.expr(DEFAULT, 0, 1, EXPR_NORMAL);
+    sim.run_ms(500);
+    sim.eyes.anim_cry();
+    sim.label("cry");
+    sim.run_ms(2500);
+    const char* names[] = {"talk", "chew", "wobble"};
+    for (int a = 1; a <= 3; ++a) {
+      sim.expr(DEFAULT, 0, 1, EXPR_NORMAL);
+      sim.run_ms(400);
+      sim.eyes.start_mouth_anim(a, 2000);
+      sim.label(names[a - 1]);
+      sim.run_ms(2300);
+    }
   } else if (scenario == "sleep") {
     sim.expr(HAPPY, 0, 1, EXPR_HAPPY);
     sim.run_ms(1000);
@@ -189,6 +205,20 @@ int main(int argc, char** argv) {
       sim.run_ms(1500);
       sim.label(expr_name(e));
     }
+  } else if (scenario.rfind("pick:", 0) == 0) {
+    // pick:<expr>[=<mouth>],... — settled frame of each, with its mouth
+    // type (1-based, as in the BLE commands; default 1).
+    std::string spec = scenario.substr(5) + ",";
+    for (size_t pos; (pos = spec.find(',')) != std::string::npos; spec.erase(0, pos + 1)) {
+      const std::string item = spec.substr(0, pos);
+      if (item.empty()) continue;
+      const size_t eq = item.find('=');
+      const int e = expr_from_name(item.substr(0, eq));
+      const int mouth = eq == std::string::npos ? 1 : std::atoi(item.c_str() + eq + 1);
+      sim.expr(DEFAULT, 0, mouth, static_cast<Expression>(e));
+      sim.run_ms(1500);
+      sim.label(item);
+    }
   } else if (scenario.rfind("morph:", 0) == 0) {
     // morph:<from>,<to> — settle on one expression, then switch.
     const std::string spec = scenario.substr(6);
@@ -202,6 +232,24 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 30; ++i) {
       sim.run_ms(33);
       sim.label("+" + std::to_string((i + 1) * 33) + "ms");
+    }
+  } else if (scenario == "ftime") {
+    // Per-frame host time through the tour, to compare idle frames with
+    // transition frames (relative only; the device has no FPU).
+    struct Step { int mood, mouth; Expression e; };
+    const Step steps[] = {{HAPPY, 1, EXPR_HAPPY}, {ANGRY, 5, EXPR_ANGRY}, {DEFAULT, 4, EXPR_SURPRISED},
+                          {TIRED, 2, EXPR_SAD},   {DEFAULT, 2, EXPR_SKEPTIC}, {HAPPY, 7, EXPR_GLEE}};
+    for (const auto& st : steps) {
+      sim.expr(st.mood, 0, st.mouth, st.e);
+      for (int f = 0; f < 40; ++f) {
+        struct timespec a, b;
+        clock_gettime(CLOCK_MONOTONIC, &a);
+        sim.now += 33;
+        sim.eyes.update(sim.now);
+        clock_gettime(CLOCK_MONOTONIC, &b);
+        const double us = ((b.tv_sec - a.tv_sec) * 1e6 + (b.tv_nsec - a.tv_nsec) / 1e3);
+        std::printf("%s %d %.2f\n", expr_name(st.e), f, us);
+      }
     }
   } else if (scenario == "bench") {
     // Host timing only: relative before/after comparisons, not device ms.

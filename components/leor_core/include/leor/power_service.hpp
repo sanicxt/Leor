@@ -23,6 +23,9 @@ public:
   bool is_pressed() const { return pressed(); }
   bool touch_enabled() const { return touch_pin_ != kTouchPinDisabled; }
   bool power_control_enabled() const { return pwr_ctrl_pin_ >= 0; }
+  // Deep sleep needs the power switch and a touch pin to wake from;
+  // without a wake pin the device could only be revived by a reset.
+  bool can_deep_sleep() const { return power_control_enabled() && touch_enabled(); }
 
   // 255 = "no touch pin configured". GPIO 0 is a valid touch pin, so it
   // cannot be the disabled sentinel.

@@ -1,5 +1,6 @@
 #include "leor/face_shapes.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace leor {
@@ -49,12 +50,17 @@ void deform(Path& path, float ex, float ey, float hw, float hh, float bend, floa
     float y = path.pts[i].y - ey;
     // Fold: a V-shaped push, strongest at mid-height.
     x += fold * (1.0f - std::fabs(clamp1(y / hh)));
-    // Bend: the centre line becomes the parabola y = -bend * (1 - u^2);
-    // points keep their distance from it along its normal.
+    // Bend: the centre line becomes the parabola y = -bend * (1 - u^2).
+    // Strong bends keep each point's distance from it along its normal, so
+    // arcs keep an even thickness; gentle bends just shift points up or
+    // down, so a boxy eye keeps square sides with a slight curve.
     const float u = clamp1(x / hw);
     const float slope = 2.0f * bend * u / hw;
     const float inv_len = 1.0f / std::sqrt(1.0f + slope * slope);
-    path.pts[i] = Vec2{ex + x - y * slope * inv_len, ey - bend * (1.0f - u * u) + y * inv_len};
+    const float k = clamp1((std::fabs(bend) - 4.0f) * 0.25f);
+    const float normal = k > 0.0f ? k : 0.0f;
+    path.pts[i] = Vec2{ex + x - y * slope * inv_len * normal,
+                       ey - bend * (1.0f - u * u) + y * (normal * inv_len + 1.0f - normal)};
   }
 }
 
@@ -91,6 +97,66 @@ void add_spiral(Path& path, float cx, float cy, float radius, float angle, float
     line[i] = Vec2{cx + std::cos(a) * r, cy + std::sin(a) * r};
   }
   path.stroke(line, kSamples, width);
+}
+
+void build_mouth_pose(Path& path, const MouthPose& m, float ax, float ay) {
+  path.clear();
+  constexpr int kN = 12;
+  constexpr float kLine = 1.3f;  // half thickness of a closed mouth
+  const float hw = m.width * 0.5f;
+  if (hw < 1.0f) return;
+  // Opening grows mostly downward, away from the eyes.
+  const float base = ay + 3.0f + m.open * 0.35f;
+
+  const auto profile = [&](float u) {
+    const float u2 = u * u;
+    const float flat = 1.0f - u2 * u2 * u2 * u2;  // flat sides, rounded corners
+    const float oval = std::sqrt(u2 < 1.0f ? 1.0f - u2 : 0.0f);
+    return flat + (oval - flat) * m.round;
+  };
+  const auto centre = [&](float u) {
+    return base + m.curve * (0.5f - u * u) + m.tilt * u * 0.5f + m.wave * std::sin(m.phase + u * 3.5f);
+  };
+
+  float top[kN + 1], bot[kN + 1], xs[kN + 1];
+  for (int i = 0; i <= kN; ++i) {
+    const float u = -1.0f + 2.0f * i / kN;
+    const float half = std::max(kLine, m.open * 0.5f * profile(u));
+    const float yc = centre(u);
+    xs[i] = ax + m.dx + u * hw;
+    top[i] = yc - half;
+    bot[i] = yc + half;
+  }
+  for (int i = 0; i <= kN; ++i) path.add(xs[i], top[i]);
+  for (int i = kN; i >= 0; --i) path.add(xs[i], bot[i]);
+  path.close_contour();
+
+  // Hollow inside once the lips are far enough apart for a 2 px rim.
+  constexpr float kRim = 2.0f;
+  if (m.open > 2.0f * kRim + 1.5f && hw > kRim + 2.0f) {
+    const float s = (hw - kRim) / hw;
+    for (int i = kN; i >= 0; --i) {
+      const float u = (-1.0f + 2.0f * i / kN) * s;
+      const float half = std::max(0.0f, m.open * 0.5f * profile(u / s) - kRim);
+      path.add(ax + m.dx + u * hw, centre(u) - half);
+    }
+    for (int i = 0; i <= kN; ++i) {
+      const float u = (-1.0f + 2.0f * i / kN) * s;
+      const float half = std::max(0.0f, m.open * 0.5f * profile(u / s) - kRim);
+      path.add(ax + m.dx + u * hw, centre(u) + half);
+    }
+    path.close_contour();
+  }
+}
+
+void add_teardrop(Path& path, float cx, float cy, float r, float tip) {
+  // Round bottom from -30 to 210 degrees (y down), then the tip on top.
+  for (int k = 0; k <= 10; ++k) {
+    const float a = (-30.0f + 24.0f * k) * 0.017453293f;
+    path.add(cx + std::cos(a) * r, cy + std::sin(a) * r);
+  }
+  path.add(cx, cy - tip);
+  path.close_contour();
 }
 
 void add_star(Path& path, float cx, float cy, float r) {

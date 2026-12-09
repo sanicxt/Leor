@@ -476,7 +476,7 @@ std::string CommandRouter::handle(std::string cmd, uint32_t now_ms, bool is_manu
     if (cmd == "idle") { set_expression(DEFAULT, 0, 1); eyes_.setExpression(EXPR_NORMAL); eyes_.set_idle_mode(true, 1, 2); return "Mode: Idle"; }
     if (cmd == "raised") { set_expression(DEFAULT, 0, 4); eyes_.setExpression(EXPR_NORMAL); eyes_.set_eyebrows(true); return "Expression: Raised eyebrows"; }
     // New esp32-eyes expressions
-    if (cmd == "glee") { set_expression(HAPPY, 0, 1); eyes_.setExpression(EXPR_GLEE); return "Expression: Glee"; }
+    if (cmd == "glee") { set_expression(HAPPY, 0, 7); eyes_.setExpression(EXPR_GLEE); return "Expression: Glee"; }
     if (cmd == "worried") { set_expression(DEFAULT, 0, 9); eyes_.setExpression(EXPR_WORRIED); return "Expression: Worried"; }
     if (cmd == "focused") { set_expression(DEFAULT, 0, 5); eyes_.setExpression(EXPR_FOCUSED); return "Expression: Focused"; }
     if (cmd == "annoyed") { set_expression(DEFAULT, 0, 9); eyes_.setExpression(EXPR_ANNOYED); return "Expression: Annoyed"; }

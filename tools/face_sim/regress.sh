@@ -37,6 +37,8 @@ gaze        gaze    60 0 1
 fx          fx      60 0 1
 sleep       sleep   60 0 1
 gallery     gallery 60 0 1
+mouths      mouths  60 0 1
+trio        trio    60 0 1
 "
 
 dir=$OUT/current

@@ -52,6 +52,27 @@ void build_eye_shine(Path& path, const EyeShape& s, float cx, float cy);
 // Mouth of the given width with its top centre at (ax, ay).
 void build_mouth(Path& path, int shape, float width, float open, float ax, float ay);
 
+// A mouth described by a few continuous numbers, so animations (talking,
+// chewing, trembling, laughing) can spring between poses instead of
+// swapping shapes.
+struct MouthPose {
+  float width = 20.0f;  // px
+  float open = 0.0f;    // px between the lips; below ~2.6 it is a closed line
+  float curve = 0.0f;   // px the corners sit above (+, smile) or below the middle
+  float round = 0.0f;   // 0 = wide, flat-sided opening, 1 = oval
+  float tilt = 0.0f;    // px the right corner sits below the left
+  float wave = 0.0f;    // px amplitude of a ripple along the lips
+  float phase = 0.0f;   // ripple phase
+  float dx = 0.0f;      // px sideways shift
+};
+// Mouth with its top near (ax, ay), like build_mouth. Opens into an
+// outline with a hole once `open` is large enough.
+void build_mouth_pose(Path& path, const MouthPose& m, float ax, float ay);
+
+// Teardrop with its round bottom centred on (cx, cy), radius r and the
+// tip `tip` px above the centre.
+void add_teardrop(Path& path, float cx, float cy, float r, float tip);
+
 // Dizzy spiral: a stroked Archimedean spiral from the centre out to
 // `radius`, rotated by `angle` and turning clockwise when dir > 0.
 void add_spiral(Path& path, float cx, float cy, float radius, float angle, float dir, float width);

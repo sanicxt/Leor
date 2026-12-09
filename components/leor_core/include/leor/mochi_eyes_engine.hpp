@@ -90,6 +90,8 @@ struct FaceState {
   bool cyclops;
   float dizzy;  // knocked spiral amount, 0..1
   float spin;   // spiral and star orbit angle
+  bool posed;   // mouth drawn from `pose` (talk, chew, wobble, laugh, cry)
+  MouthPose pose;
 };
 
 class MochiEyesEngine {
@@ -198,8 +200,7 @@ class MochiEyesEngine {
 
   // Eased state.
   Eased open_, openL_, openR_, squish_, gazeX_, gazeY_;
-  Eased mouthOpen_, love_, heart_, knocked_, sweat_, curious_, uwu_, xd_, sleep_;
-  float fatigue_ = 0.0f;  // > 0.3 makes tears fall
+  Eased mouthOpen_, love_, heart_, knocked_, sweat_, curious_, uwu_, xd_, sleep_, cry_;
   float openSpeed_ = 12.0f, squishSpeed_ = 10.0f, gazeSpeed_ = 6.0f;
 
   // Shapes.
@@ -212,14 +213,27 @@ class MochiEyesEngine {
 
   // Effects.
   Timed confused_, laugh_;
-  float heartPulse_ = 0.0f, tearY_ = 0.0f, spiral_ = 0.0f;
+  float heartPulse_ = 0.0f, spiral_ = 0.0f, sobPhase_ = 0.0f;
+  // One teardrop per eye: swells at the lid, then falls down the cheek.
+  struct Tear {
+    float grow = 0.0f, y = 0.0f, v = 0.0f, wait = 0.0f;
+    bool falling = false;
+  } tears_[2];
   // Unprojected eye centre x and bottom y from the last primary render.
   float eyeLocalX_[2] = {}, eyeLocalBottom_[2] = {};
   float curiousPhase_ = 0.0f, sleepPhase_ = 0.0f;
   float hFlicker_ = 0.0f, vFlicker_ = 0.0f;
   float sweatX_[3], sweatY_[3], sweatSize_[3];
-  int mouthAnim_ = 0;
+  int mouthAnim_ = 0;  // 1 talk, 2 chew, 3 wobble
   float mouthAnimLeft_ = 0.0f;
+  // Parametric mouth used by the animated modes, sprung between poses.
+  struct MouthSprings {
+    Spring open, width, round, curve, tilt, dx;
+  } mp_;
+  float mouthWave_ = 0.0f, mouthPhase_ = 0.0f, mouthBeat_ = 0.0f;
+  int viseme_ = 0, syllablesLeft_ = 3;
+  float visemeLeft_ = 0.0f;
+  bool posed_ = false;
 
   // Timers.
   bool autoBlink_ = true, idle_ = false, breathing_ = true;
@@ -242,6 +256,7 @@ class MochiEyesEngine {
   // 3D rendering.
   Canvas canvas_;
   Path path_;
+  Path local_;  // unprojected outline, reused for side walls
   Projector proj_;
   HeadPose pose_;
   Spring yaw_, pitch_, roll_, z_;
@@ -277,7 +292,7 @@ class MochiEyesEngine {
   // Director outputs, recomputed every frame.
   struct DirectorOut {
     float yawOffset = 0.0f, yawOmega = 16.0f, yawZeta = 0.7f;
-    float scaleX = 1.0f, scaleY = 1.0f, scaleOmega = 20.0f, scaleZeta = 0.35f;
+    float scaleX = 1.0f, scaleY = 1.0f, scaleOmega = 20.0f, scaleZeta = 0.5f;
     float open = 1.0f, openOmega = 30.0f, openZeta = 0.8f;
     float slideNew = 0.0f;  // px offset of the new face
     float slideOld = 0.0f;  // px offset of the old face
@@ -310,12 +325,15 @@ class MochiEyesEngine {
   FaceState currentFace() const;
   void renderFace(const FaceState& face, float offsetX, bool primary);
   void fillPath(Fill mode, float z);
+  void fillCopy(const Path& src, Fill mode, float z);
   float mouthAnchorY(const FaceState& face) const;
   float eyeCenterY() const;
 
   void drawHeart(int16_t cx, int16_t cy, float scale);
   void drawLoveOverlay();
   void drawTears();
+  void updateMouthPose(float dt);
+  void updateTears(float dt);
   float spiralRadius() const;
   void drawDizzyStars(const FaceState& face, bool front);
   void drawBlush(float amount);

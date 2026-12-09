@@ -199,6 +199,21 @@ void Canvas::fill(const Path& path, Fill mode) {
   if (row0 < 0) row0 = 0;
   if (row1 > h_) row1 = h_;
 
+  // Edges sorted by top y, so each row only looks at the edges that span
+  // it (the active list) instead of the whole outline.
+  uint8_t order[kMaxEdges];
+  for (int i = 0; i < ne; ++i) {
+    int j = i;
+    while (j > 0 && edges_[order[j - 1]].ya > edges_[i].ya) {
+      order[j] = order[j - 1];
+      --j;
+    }
+    order[j] = static_cast<uint8_t>(i);
+  }
+  uint8_t active[kMaxEdges];
+  int na = 0;
+  int next = 0;
+
   struct Crossing {
     int32_t x;
     int8_t dir;
@@ -207,10 +222,16 @@ void Canvas::fill(const Path& path, Fill mode) {
 
   for (int row = row0; row < row1; ++row) {
     const int32_t yc = (row << 8) + 128;
+    while (next < ne && edges_[order[next]].ya <= yc) active[na++] = order[next++];
+    int keep = 0;
+    for (int k = 0; k < na; ++k) {
+      if (edges_[active[k]].yb > yc) active[keep++] = active[k];
+    }
+    na = keep;
+
     int nx = 0;
-    for (int i = 0; i < ne && nx < 48; ++i) {
-      const Edge& e = edges_[i];
-      if (yc < e.ya || yc >= e.yb) continue;
+    for (int k = 0; k < na && nx < 48; ++k) {
+      const Edge& e = edges_[active[k]];
       const int32_t x = e.xa + static_cast<int32_t>((static_cast<int64_t>(yc - e.ya) * e.slope) >> 16);
       // Insertion sort by x.
       int j = nx++;

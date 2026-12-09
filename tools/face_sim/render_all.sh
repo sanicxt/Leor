@@ -38,6 +38,8 @@ tour_depth100    tour   100 0 1
 gaze             gaze    60 0 1
 effects          fx      60 0 1
 sleep            sleep   60 0 1
+mouths           mouths  60 0 1
+effects_trio     trio    60 0 1 --labeled --cols 8
 EOF
 
 # The pre-3D engine from main, for comparison (needs -DFACE_SIM_OLD_REV=main).
